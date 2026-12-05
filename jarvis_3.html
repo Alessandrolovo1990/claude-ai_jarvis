@@ -254,7 +254,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betw
   <header>
     <div class="brand">
       <div class="logo"><i></i></div>
-      <div><b>CLAUDE</b><small>JARVIS 3.0 · ASSISTENTE PERSONALE</small></div>
+      <div><b>CLAUDE</b><small>JARVIS 3.0 · ASSISTENTE PERSONALE · <span id="buildLbl">v3.0.2</span></small></div>
     </div>
     <div class="hbar">
       <span class="pill" id="clock">—</span>
@@ -418,6 +418,22 @@ header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betw
 </div>
 
 <script>
+// =====================================================================
+//  VERSIONE E AGGIORNAMENTO AUTOMATICO
+// =====================================================================
+const BUILD = '3.0.2';
+(async function checkUpdate(){
+  try {
+    const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
+    const t = await r.text();
+    const m = t.match(/const BUILD = '([^']+)'/);
+    if (m && m[1] !== BUILD) {
+      const flag = 'j3_reloaded_' + m[1];
+      if (!sessionStorage.getItem(flag)) { sessionStorage.setItem(flag, '1'); location.replace(location.pathname + '?v=' + m[1]); }
+    }
+  } catch(e) {}
+})();
+
 // =====================================================================
 //  CONFIGURAZIONE
 // =====================================================================
