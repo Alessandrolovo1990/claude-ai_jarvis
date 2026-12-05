@@ -193,6 +193,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betw
 .msg .li{display:flex;gap:8px;margin:2px 0}
 .msg .li::before{content:'•';color:var(--accent)}
 .msg strong{color:#F0FDFA}
+/* Separatore giorni in chat */
+.daysep{align-self:center;font-size:11px;letter-spacing:1.5px;color:var(--muted);padding:4px 12px;border:1px solid var(--line);border-radius:999px;margin:6px 0;text-transform:uppercase}
 /* Agenda */
 .ev{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
 .ev:last-child{border-bottom:none}
@@ -827,8 +829,25 @@ function mdToHtml(text){
     return inline(line) + '<br>';
   }).join('').replace(/(<br>){3,}/g, '<br><br>').replace(/<br>$/, '');
 }
-function addMsg(role, text, isErr){
+let lastChatDay = '';
+function dayKey(ts){ const d = new Date(ts || Date.now()); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+function dayTitle(ts){
+  const d = new Date(ts || Date.now()), t = new Date();
+  const y = new Date(); y.setDate(t.getDate() - 1);
+  if (dayKey(d) === dayKey(t)) return 'Oggi';
+  if (dayKey(d) === dayKey(y)) return 'Ieri';
+  return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function daySeparator(ts){
+  const k = dayKey(ts);
+  if (k === lastChatDay) return;
+  lastChatDay = k;
+  $('chat').appendChild(el('div', 'daysep', dayTitle(ts)));
+}
+function addMsg(role, text, isErr, ts){
+  daySeparator(ts);
   const m = el('div', 'msg ' + (role === 'user' ? 'me' : 'bot') + (isErr ? ' err' : ''));
+  if (ts) m.title = new Date(ts).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   if (role !== 'user' && !isErr && text) { m.classList.add('md'); m.innerHTML = mdToHtml(text); } else m.textContent = text;
   $('chat').appendChild(m);
   $('chat').scrollTop = $('chat').scrollHeight;
@@ -837,11 +856,12 @@ function addMsg(role, text, isErr){
 
 function renderHistory(){
   $('chat').innerHTML = '';
+  lastChatDay = '';
   if (!history.length) {
     addMsg('bot', 'Ciao Alessandro. Chiedimi quello che vuoi, oppure tocca un comando rapido qui sotto.');
     return;
   }
-  history.forEach(m => addMsg(m.role, m.content));
+  history.forEach(m => addMsg(m.role, m.content, false, m.ts));
 }
 
 function setOrb(state){
@@ -855,16 +875,17 @@ async function sendText(text){
   text = (text || '').trim();
   if (!text || busy) return;
   busy = true;
-  addMsg('user', text);
-  history.push({ role: 'user', content: text }); saveHistory();
+  const sentTs = Date.now();
+  addMsg('user', text, false, sentTs);
+  history.push({ role: 'user', content: text, ts: sentTs }); saveHistory();
   const typing = addMsg('bot', '');
   typing.classList.add('typing'); typing.innerHTML = '<span>●</span> <span>●</span> <span>●</span>';
   setOrb('thinking');
   try {
     const r = await api('/chat', { method: 'POST', body: { messages: history.slice(-20) } });
     typing.remove();
-    addMsg('bot', r.reply);
-    history.push({ role: 'assistant', content: r.reply }); saveHistory();
+    addMsg('bot', r.reply, false, r.replyTs || Date.now());
+    history.push({ role: 'assistant', content: r.reply, ts: r.replyTs || Date.now() }); saveHistory();
     (r.actions || []).forEach(a => { if (a.type === 'view') openView(a.view); });
     if (r.flowChanged) loadFlow();
     if (r.notesChanged) { loadDashboard(true); loadNotes(); }
